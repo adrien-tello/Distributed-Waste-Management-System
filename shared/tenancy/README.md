@@ -46,3 +46,9 @@ python -m pytest shared/tenancy/python/tests
 # TypeScript
 cd shared/tenancy/ts && npm install && npm test && npm run typecheck
 ```
+
+## Test evidence
+
+Service-guard suite run on Windows (Python 3.12.10, pytest 9.2.0): 34 passed.
+
+![pytest run: 34 passed](docs/evidence/pytest-windows.png)
