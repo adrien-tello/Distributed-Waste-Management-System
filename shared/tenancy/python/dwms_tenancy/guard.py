@@ -13,12 +13,16 @@ The rules this module enforces:
       (`tenant_scope`), never because a tenant value is missing.
 - G6  Shared state is keyed by tenant (`tenant_key`).
 - Suspended tenants are refused (403 `tenant_suspended`).
+- If the tenant registry cannot answer, the guard fails closed (503
+  `tenancy_unavailable`): an outage never turns into "let everyone in".
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
+from urllib.parse import quote
 
 import jwt
 
@@ -57,7 +61,12 @@ class Principal:
 
 
 class TenantDirectory(Protocol):
-    """What the guard needs from Feature 15: does the tenant exist, is it active?"""
+    """What the guard needs from Feature 15: does the tenant exist, is it active?
+
+    Return "active", "suspended" (or any other non-active state), or None when the
+    tenant does not exist. Raise any exception when the registry cannot answer; the
+    guard then fails closed with 503. Implementations may cache answers for a short TTL.
+    """
 
     def status(self, tenant_id: str) -> str | None: ...
 
@@ -126,19 +135,35 @@ def bearer_token(authorization: str | None) -> str:
 def authenticate(
     *,
     authorization: str | None,
-    tenant_header: str | None,
+    tenant_header: str | Sequence[str] | None,
     verifier: TokenVerifier,
     directory: TenantDirectory,
 ) -> Principal:
     """Run the full service-side guard for one request and return the caller.
 
     Order matters: authenticate first (401), then compare the trusted header with the
-    token (G3), then check the tenant itself (unknown or suspended -> 403).
+    token (G3), then check the tenant itself (unknown or suspended -> 403, registry
+    down -> 503).
+
+    `tenant_header` may hold several values when a request carries the header more
+    than once. Every copy must equal the token's tenant: a matching first copy can
+    never hide a different second one.
     """
     principal = verifier.verify(bearer_token(authorization))
-    if tenant_header is not None and tenant_header.strip() != principal.tenant_id:
+    if tenant_header is None:
+        values: list[str] = []
+    elif isinstance(tenant_header, str):
+        values = [tenant_header]
+    else:
+        values = list(tenant_header)
+    if any(value.strip() != principal.tenant_id for value in values):
         raise TenantGuardError(403, "tenant_mismatch", "Tenant header does not match the access token.")
-    status = directory.status(principal.tenant_id)
+    try:
+        status = directory.status(principal.tenant_id)
+    except Exception as exc:  # the registry is down or slow: fail closed, never open
+        raise TenantGuardError(
+            503, "tenancy_unavailable", "Tenant check is temporarily unavailable. Retry later."
+        ) from exc
     if status is None:
         raise TenantGuardError(403, "tenant_forbidden", "You do not have access to this tenant.")
     if status != "active":
@@ -167,10 +192,21 @@ def require_tenant(principal: Principal, target_tenant_id: str) -> None:
     raise TenantGuardError(403, "tenant_forbidden", "You do not have access to this tenant.")
 
 
+def _key_part(value: str) -> str:
+    # Percent-encode everything except unreserved characters, so ':' (the separator)
+    # and '%' can never appear inside a part. Encoding is injective: two different
+    # (tenant, parts) tuples always give two different keys.
+    return quote(value, safe="")
+
+
 def tenant_key(tenant_id: str, *parts: str) -> str:
-    """A cache / idempotency / channel key that always starts with the tenant (G6)."""
-    if not tenant_id or not tenant_id.strip():
+    """A cache / idempotency / channel key that always starts with the tenant (G6).
+
+    Format: ``tenant:<enc(tenant_id)>:<enc(part)>:...`` where ``enc`` is percent-
+    encoding with no safe characters. The tenant id stays opaque: any non-blank
+    string is accepted, including ones that contain ':' (``a:b`` becomes ``a%3Ab``),
+    and no choice of tenant id or parts can produce another tenant's key.
+    """
+    if not isinstance(tenant_id, str) or not tenant_id.strip():
         raise ValueError("tenant_id is required for a tenant-scoped key")
-    if ":" in tenant_id:
-        raise ValueError("tenant_id must not contain ':'")
-    return ":".join(("tenant", tenant_id, *parts))
+    return ":".join(("tenant", _key_part(tenant_id), *(_key_part(str(p)) for p in parts)))

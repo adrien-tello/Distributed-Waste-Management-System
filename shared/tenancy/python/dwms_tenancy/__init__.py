@@ -1,6 +1,7 @@
 """DWMS shared tenant guard (Feature 17). See docs/api/common/tenant-guard.yaml."""
 
 from .asgi import TenantGuardMiddleware
+from .ids import new_ulid
 from .guard import (
     ADMIN_ROLE,
     Principal,
@@ -25,5 +26,6 @@ __all__ = [
     "bearer_token",
     "require_tenant",
     "tenant_key",
+    "new_ulid",
     "tenant_scope",
 ]

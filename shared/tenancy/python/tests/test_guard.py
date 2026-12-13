@@ -155,10 +155,49 @@ def test_t7_t8_same_parameters_give_different_keys_per_tenant():
     assert tenant_key(TENANT_A, "idem", "key-1").startswith(f"tenant:{TENANT_A}:")
 
 
-@pytest.mark.parametrize("bad", ["", "   ", "a:b"])
-def test_key_refuses_missing_or_ambiguous_tenant(bad):
+@pytest.mark.parametrize("bad", ["", "   "])
+def test_key_refuses_a_missing_tenant(bad):
     with pytest.raises(ValueError):
         tenant_key(bad, "viewport")
+
+
+def test_key_accepts_any_opaque_tenant_id_including_colons():
+    # The contract leaves the tenant id format open, so the key must not restrict it.
+    assert tenant_key("a:b", "viewport") == "tenant:a%3Ab:viewport"
+    assert tenant_key("urn:uuid:7c2f", "idem", "k").startswith("tenant:urn%3Auuid%3A7c2f:")
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        (("a:b", "x"), ("a", "b:x")),          # separator moved between tenant and part
+        (("a", "b", "c"), ("a", "b:c")),       # separator moved between parts
+        (("a%3Ab", "x"), ("a:b", "x")),        # an id that already looks encoded
+        (("a", ""), ("a",)),                   # empty part vs no part
+    ],
+)
+def test_key_encoding_is_collision_free(first, second):
+    assert tenant_key(*first) != tenant_key(*second)
+
+
+def test_duplicate_tenant_headers_must_all_match_the_token(issuer, verifier, directory):
+    token = f"Bearer {issuer.token(sub='u-a', role='citizen', tenant_id=TENANT_A)}"
+    # A matching first copy must not hide a different second one.
+    _refused(403, "tenant_mismatch", authenticate, authorization=token,
+             tenant_header=[TENANT_A, TENANT_B], verifier=verifier, directory=directory)
+    principal = authenticate(authorization=token, tenant_header=[TENANT_A, TENANT_A],
+                             verifier=verifier, directory=directory)
+    assert principal.tenant_id == TENANT_A
+
+
+def test_registry_outage_fails_closed_with_503(issuer, verifier):
+    class DownDirectory:
+        def status(self, tenant_id):
+            raise TimeoutError("tenancy service did not answer")
+
+    token = f"Bearer {issuer.token(sub='u-a', role='citizen', tenant_id=TENANT_A)}"
+    _refused(503, "tenancy_unavailable", authenticate, authorization=token, tenant_header=None,
+             verifier=verifier, directory=DownDirectory())
 
 
 def test_error_envelope_matches_the_contract():
