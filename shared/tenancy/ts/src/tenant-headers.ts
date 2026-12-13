@@ -5,13 +5,13 @@
  * G1  Remove any client-sent X-Tenant-Id / X-User-Id before routing:
  *     a client can never choose its own tenant or identity.
  * G2  After the access token is verified, set X-Tenant-Id = tenant_id claim,
- *     X-User-Id = sub claim, and X-Request-Id (new id if absent).
+ *     X-User-Id = sub claim, and X-Request-Id (new ULID if absent).
  *
  * Framework-free: works on a plain Node headers object, so it can be called from a
  * Fastify hook (see registerTenantGuard) or any proxy. Header names are compared
  * case-insensitively, as HTTP requires.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 
 export type Headers = Record<string, string | string[] | undefined>;
 
@@ -53,7 +53,7 @@ export function injectTrustedIdentity(headers: Headers, claims: VerifiedClaims):
   headers['x-tenant-id'] = claims.tenant_id;
   headers['x-user-id'] = claims.sub;
   const existing = headers['x-request-id'];
-  const requestId = typeof existing === 'string' && nonEmpty(existing) ? existing : randomUUID();
+  const requestId = typeof existing === 'string' && nonEmpty(existing) ? existing : newUlid();
   headers['x-request-id'] = requestId;
   return requestId;
 }
@@ -129,7 +129,7 @@ export function registerTenantGuard(
       const guardErr =
         err instanceof GuardError ? err : new GuardError(401, 'unauthorized', 'Invalid access token.');
       const existing = request.headers['x-request-id'];
-      const requestId = typeof existing === 'string' && nonEmpty(existing) ? existing : randomUUID();
+      const requestId = typeof existing === 'string' && nonEmpty(existing) ? existing : newUlid();
       const r = reply.code(guardErr.statusCode);
       r.header('x-request-id', requestId);
       r.header('cache-control', 'no-store');
@@ -137,6 +137,26 @@ export function registerTenantGuard(
       return r.send(errorEnvelope(guardErr, requestId));
     }
   });
+}
+
+const ULID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+
+/**
+ * A ULID (rule G2): 26 Crockford base32 characters, 48 bits of milliseconds since the
+ * epoch then 80 random bits. Same format as dwms_tenancy.ids.new_ulid on the service side.
+ */
+export function newUlid(nowMs: number = Date.now()): string {
+  if (!Number.isInteger(nowMs) || nowMs < 0 || nowMs >= 2 ** 48) {
+    throw new RangeError('timestamp out of ULID range');
+  }
+  let value = (BigInt(nowMs) << 80n) | BigInt('0x' + randomBytes(10).toString('hex'));
+  let out = '';
+  for (let i = 0; i < 26; i++) {
+    out = ULID_ALPHABET[Number(value & 31n)] + out;
+    value >>= 5n;
+  }
+  return out;
 }
 
 function nonEmpty(value: string | undefined): value is string {

@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 
 import {
   GuardError,
+  ULID_PATTERN,
+  newUlid,
   guardRequest,
   registerTenantGuard,
   stripClientIdentity,
@@ -37,7 +39,7 @@ describe('G2: trusted headers come from the verified token', () => {
     assert.equal((await guardRequest(kept, verifyAs(A))).requestId, 'req-7');
     const fresh: Headers = { authorization: 'Bearer t' };
     const { requestId } = await guardRequest(fresh, verifyAs(A));
-    assert.ok(requestId.length > 0);
+    assert.match(requestId, ULID_PATTERN);
     assert.equal(fresh['x-request-id'], requestId);
   });
 
@@ -115,5 +117,18 @@ describe('registerTenantGuard (gateway hook)', () => {
     await run(request);
     assert.equal(reply.status, 0);
     assert.equal(request.headers['x-tenant-id'], 'district-a');
+  });
+});
+
+describe('newUlid (G2 request id)', () => {
+  it('is 26 Crockford base32 characters', () => {
+    for (let i = 0; i < 50; i++) assert.match(newUlid(), ULID_PATTERN);
+  });
+  it('sorts by time, and encodes the timestamp in the first 10 characters', () => {
+    assert.ok(newUlid(1_000) < newUlid(2_000));
+    assert.equal(newUlid(0).slice(0, 10), '0000000000');
+  });
+  it('is random within the same millisecond', () => {
+    assert.notEqual(newUlid(5), newUlid(5));
   });
 });
