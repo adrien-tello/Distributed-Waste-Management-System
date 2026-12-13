@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DWMS shared tenant-guard contract (Feature 17)
-  version: 0.1.0
+  version: 0.2.0
   summary: The tenant-isolation rules and shared components every DWMS service spec must reference.
   description: |
     Contract for **Feature 17 — Tenant isolation proof** (`feat/obj3/tenant-guard`, Objective 3).
@@ -24,12 +24,12 @@ info:
 
     | Rule | Who | Requirement |
     |---|---|---|
-    | G1 | gateway | Remove any client-sent `X-Tenant-Id` and `X-User-Id` before routing. A client can never choose its own tenant or identity. |
-    | G2 | gateway | After validating the access token (401 if missing or invalid), set `X-Tenant-Id` = token `tenant_id` claim, `X-User-Id` = token `sub` claim, and `X-Request-Id` (new ULID if absent). |
-    | G3 | every service | Re-validate the access token. The token's `tenant_id` is the only source of truth; if `X-Tenant-Id` is present and differs from it, reject with `403 tenant_mismatch` and log a security event. |
+    | G1 | gateway (and every service, as defence in depth) | Remove any client-sent `X-Tenant-Id` and `X-User-Id` before routing, on **every** path, public ones included. A client can never choose its own tenant or identity. |
+    | G2 | gateway | After validating the access token (401 if missing or invalid), set `X-Tenant-Id` = token `tenant_id` claim, `X-User-Id` = token `sub` claim, and `X-Request-Id` (a new [ULID](https://github.com/ulid/spec), 26 Crockford base32 characters, if absent or sent more than once). |
+    | G3 | every service | Re-validate the access token. The token's `tenant_id` is the only source of truth; if `X-Tenant-Id` is present and **any** copy of it differs from it (the header may appear more than once), reject with `403 tenant_mismatch` and log a security event. After the check the service sees exactly one `X-Tenant-Id` and one `X-User-Id`, both taken from the token. |
     | G4 | every service | Scope every read and every write by the caller's `tenant_id`, including list, search, bounding-box, count, export and bulk operations. |
     | G5 | every service | Cross-tenant access is allowed only for the `admin` role, and only through one explicit check in code — never because a tenant value is missing or empty. |
-    | G6 | every service | Shared state is keyed by tenant: cache keys, idempotency keys, rate-limit buckets, realtime channels and event payloads all include `tenant_id`. |
+    | G6 | every service | Shared state is keyed by tenant: cache keys, idempotency keys, rate-limit buckets, realtime channels and event payloads all include `tenant_id`. Keys use a collision-free encoding: `tenant:<enc(tenant_id)>:<enc(part)>:...`, where `enc` percent-encodes every character except `A–Z a–z 0–9 - . _ ~`, so `:` never appears inside a part and any opaque tenant id is accepted. |
     | G7 | every service | A response never contains another tenant's data — not in bodies, error messages, headers or pagination cursors. |
 
     ## Wrong-tenant responses (403 or 404)
@@ -42,6 +42,19 @@ info:
       endpoints): answer **403 `tenant_forbidden`**.
     - **The caller's own tenant is suspended**: answer **403 `tenant_suspended`**.
 
+    ## When the tenant registry cannot answer
+
+    The guard asks Feature 15 whether the caller's tenant exists and is active. If the registry is
+    down or times out, the guard **fails closed**: **503 `tenancy_unavailable`** with `Retry-After`,
+    and the request never reaches the service. An outage must never turn into "let everyone in".
+    A service may cache the registry's answers for a short TTL to ride out brief outages.
+
+    ## Public paths
+
+    Paths that need no token (`/healthz`, `/.well-known/jwks.json`, login) still have client
+    identity headers removed (G1), and the service gets no caller identity on them. A public
+    handler therefore has no tenant to filter by and must not serve tenant-scoped data.
+
     ## Open decisions (owned by other features — not fixed here)
 
     1. `tenant_id` format: slug (ADR-0001 example) or UUID (PRs #117, #174) — **Feature 15**.
@@ -51,9 +64,12 @@ info:
 
     ## Proof in CI
 
-    The tests in `x-isolation-cases` below are the proof required by the catalogue: they are
-    written by Feature 17 TEST (`test/obj3/tenant-leak`), run on every pull request against two
-    seeded tenants, and must all pass before a PR can merge.
+    The tests in `x-isolation-cases` below are the proof required by the catalogue. They run on
+    every pull request (`.github/workflows/tenant-isolation.yml`) against two seeded tenants,
+    both through the gateway and directly against a service, and must all pass before a PR can
+    merge. Today they run against the lab service in `tests/tenant-isolation/`; as Locations,
+    Requests and Realtime merge, Feature 17 TEST (`test/obj3/tenant-leak`) points the same
+    cases at the real services.
   license:
     name: See repository LICENSE
   x-objective: 3
@@ -130,6 +146,7 @@ components:
         - tenant_suspended
         - tenant_mismatch
         - not_found
+        - tenancy_unavailable
 
     ErrorEnvelope:
       type: object
@@ -173,7 +190,7 @@ components:
             error:
               code: unauthorized
               message: A valid access token is required.
-              request_id: 01HVXL7Q3M2K9T5R8B1C4D6E0F
+              request_id: 01JF8Z7Q3M2K9T5R8B1C4D6E0F
 
     TenantForbidden:
       description: |
@@ -190,7 +207,7 @@ components:
             error:
               code: tenant_forbidden
               message: You do not have access to this tenant.
-              request_id: 01HVXL7Q3M2K9T5R8B1C4D6E0F
+              request_id: 01JF8Z7Q3M2K9T5R8B1C4D6E0F
 
     TenantSuspended:
       description: The caller's own tenant is suspended. `code` is `tenant_suspended`.
@@ -205,7 +222,7 @@ components:
             error:
               code: tenant_suspended
               message: This tenant is suspended.
-              request_id: 01HVXL7Q3M2K9T5R8B1C4D6E0F
+              request_id: 01JF8Z7Q3M2K9T5R8B1C4D6E0F
 
     TenantMismatch:
       description: |
@@ -222,7 +239,7 @@ components:
             error:
               code: tenant_mismatch
               message: Tenant header does not match the access token.
-              request_id: 01HVXL7Q3M2K9T5R8B1C4D6E0F
+              request_id: 01JF8Z7Q3M2K9T5R8B1C4D6E0F
 
     NotFoundOrOtherTenant:
       description: |
@@ -239,12 +256,35 @@ components:
             error:
               code: not_found
               message: Resource not found.
-              request_id: 01HVXL7Q3M2K9T5R8B1C4D6E0F
+              request_id: 01JF8Z7Q3M2K9T5R8B1C4D6E0F
+
+    TenancyUnavailable:
+      description: |
+        The tenant registry (Feature 15) could not be reached, so the guard refused the request
+        rather than let it through unchecked. `code` is `tenancy_unavailable`. Safe to retry.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+            examples:
+              - 5
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: tenancy_unavailable
+              message: Tenant check is temporarily unavailable. Retry later.
+              request_id: 01JF8Z7Q3M2K9T5R8B1C4D6E0F
 
 x-isolation-cases:
   description: |
     Minimum cases the CI isolation suite must cover. Seed: tenants A and B, one user and one
-    resource of each kind per tenant, plus one `admin`. Every case runs through the gateway.
+    resource of each kind per tenant, plus one `admin`. Every case runs through the gateway and
+    directly against the service, except T4 (gateway only) and T5 (direct only).
   cases:
     - id: T1
       attack: A's token reads one of B's resources by id
