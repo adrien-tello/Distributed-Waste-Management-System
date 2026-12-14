@@ -65,7 +65,11 @@ class TenantDirectory(Protocol):
 
     Return "active", "suspended" (or any other non-active state), or None when the
     tenant does not exist. Raise any exception when the registry cannot answer; the
-    guard then fails closed with 503. Implementations may cache answers for a short TTL.
+    guard then fails closed with 503.
+
+    Required policy (docs/api/common/tenant-guard.yaml, "When the tenant registry cannot
+    answer"): time out after 500 ms, no retries inside the request, cache answers for at
+    most 30 s per tenant_id, and never serve an expired answer while the registry is down.
     """
 
     def status(self, tenant_id: str) -> str | None: ...

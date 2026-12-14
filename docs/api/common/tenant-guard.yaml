@@ -47,7 +47,18 @@ info:
     The guard asks Feature 15 whether the caller's tenant exists and is active. If the registry is
     down or times out, the guard **fails closed**: **503 `tenancy_unavailable`** with `Retry-After`,
     and the request never reaches the service. An outage must never turn into "let everyone in".
-    A service may cache the registry's answers for a short TTL to ride out brief outages.
+
+    Registry client policy (what every `TenantDirectory` implementation must do; to be confirmed
+    with Feature 15, which owns the registry API):
+
+    | Setting | Value | Why |
+    |---|---|---|
+    | Timeout per lookup | 500 ms | A slow registry must not hold every request; past it, the guard answers 503. |
+    | Retries | none inside the request | The client retries after `Retry-After: 5`. |
+    | Cache for `active` | up to 30 s, keyed by `tenant_id` | Rides out short outages and avoids one lookup per request. |
+    | Cache for `suspended` / unknown | up to 30 s | A suspension takes effect everywhere within 30 s. |
+    | Serving a stale answer when the registry is down | never | An expired entry is treated as a miss; a miss with the registry down is 503. |
+    | Cache scope | per service process | Never shared between tenants' requests by any other key. |
 
     ## Public paths
 

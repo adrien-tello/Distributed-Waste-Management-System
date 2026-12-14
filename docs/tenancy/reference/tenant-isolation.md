@@ -1,6 +1,6 @@
 # Tenant isolation guard (Feature 17)
 
-**Service:** shared by the gateway and every service · **Owner (IMP):** Tello Kombou Adrien Nathan, `adrien-tello` · **Status:** draft, under review in PR #264
+**Service:** shared by the gateway and every service · **Owner (IMP):** Tello Kombou Adrien Nathan, `adrien-tello` · **Status:** in review, [PR #264](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/264)
 
 ## Purpose
 
@@ -82,6 +82,23 @@ import { registerTenantGuard } from '@dwms/tenant-guard';
 
 registerTenantGuard(app, (token) => tokenService.verifyAccessToken(token));
 ```
+
+## Tenant registry lookups
+
+Every protected request asks the Feature 15 registry whether the caller's tenant is active. The
+guard **fails closed**: if the registry cannot answer, the request is refused with
+`503 tenancy_unavailable` and `Retry-After: 5`, and never reaches the service.
+
+| Setting | Value |
+|---|---|
+| Timeout per lookup | 500 ms, then 503 |
+| Retries inside the request | none |
+| Cache for `active`, `suspended` and unknown answers | up to 30 s, keyed by `tenant_id` |
+| Stale answers while the registry is down | never served |
+
+A suspension therefore takes effect everywhere within 30 seconds. These values are the contract
+for every registry client and are to be confirmed with Feature 15
+([Tenant CRUD documentation, PR #322](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/322)).
 
 ## Data model
 
@@ -168,6 +185,7 @@ exists) and checks that the matching case fails. A test that cannot fail proves 
 ## Related
 
 - Contract: [`docs/api/common/tenant-guard.yaml`](../../api/common/tenant-guard.yaml)
+- Test plan and evidence (17/TEST): [PR #320](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/320), page `docs/tenancy/reference/tenant-isolation-tests.md`
 - Pull request: [#264](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/264)
 - Claim: [Discussion #111](https://github.com/sas-bergson/Distributed-Waste-Management-System/discussions/111)
 - [Tenancy overview](../index.md)
