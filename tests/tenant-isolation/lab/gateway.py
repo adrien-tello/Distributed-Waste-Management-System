@@ -1,8 +1,8 @@
 """Gateway hop for the isolation suite (rules G1 and G2).
 
-The real gateway (Feature 12, #98) is a Fastify service that will call
-`registerTenantGuard` from shared/tenancy/ts. It is not merged yet, so the suite
-puts this hop in front of the service. It performs the same three steps as
+The real gateway (Feature 12) is a Fastify service that will call
+`registerTenantGuard` from shared/tenancy/ts. It is not merged yet (its first PR,
+#98, was closed), so the suite puts this hop in front of the service. It performs the same three steps as
 `guardRequest` in shared/tenancy/ts/src/tenant-headers.ts, in the same order:
 
 1. strip every client-sent X-Tenant-Id / X-User-Id, on every path (G1);
@@ -10,8 +10,8 @@ puts this hop in front of the service. It performs the same three steps as
 3. inject X-Tenant-Id / X-User-Id from the verified claims and an X-Request-Id
    (ULID when absent) (G2), then forward to the service.
 
-The TypeScript module itself is covered by shared/tenancy/ts/test. When #98 lands,
-the `through_gateway` fixture of the suite points at the real gateway instead of
+The TypeScript module itself is covered by shared/tenancy/ts/test. When the
+Feature 12 gateway lands, the `through_gateway` fixture of the suite points at the real gateway instead of
 this hop; the cases do not change.
 """
 

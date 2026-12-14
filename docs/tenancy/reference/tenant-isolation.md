@@ -172,7 +172,7 @@ exists) and checks that the matching case fails. A test that cannot fail proves 
 
 ## Limits and known gaps
 
-- The real gateway (Feature 12, PR #98) and tenant registry (Feature 15) are not merged yet. The
+- The real gateway (Feature 12; the first PR, #98, was closed) and tenant registry (Feature 15) are not merged yet. The
   suite runs against lab stand-ins: a mock RS256 issuer, a mock registry, a gateway hop that
   performs the same steps as the TypeScript module, and a small tenant-scoped service.
 - When Locations, Requests and Realtime merge, Feature 17 TEST (`test/obj3/tenant-leak`) points

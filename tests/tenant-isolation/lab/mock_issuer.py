@@ -1,13 +1,13 @@
 """Mock of Feature 12 (JWT login & refresh) for the tenant-isolation lab.
 
-Feature 12 is not merged yet (PR #98). As the maintainer asked in #111, Feature 17
+Feature 12 is not merged yet (its first PR, #98, was closed). As the maintainer asked in #111, Feature 17
 works against a mock of the APIs it depends on. This issuer signs RS256 access
 tokens with the same claims and checks as ADR-0001:
 
     sub, role, tenant_id, iss = "dwms-auth-service", aud = "dwms-microservices", exp
 
 A fresh key pair is generated in memory for each run; no key is ever written to disk
-or committed. Swap this mock for the real gateway JWKS once #98 lands.
+or committed. Swap this mock for the real gateway JWKS once Feature 12 lands.
 """
 
 from __future__ import annotations
