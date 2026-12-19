@@ -35,6 +35,8 @@ Roles and owners are taken from the module claims in GitHub Discussions.
 
 - [Tenant isolation guard (Feature 17)](reference/tenant-isolation.md): how the guard works, the
   rules G1–G7, the errors, and how to run the isolation suite.
+- [Tenant guard API reference (Feature 17)](reference/tenant-guard-api.md): the headers, error
+  responses and library functions other services use, with examples.
 
 !!! note "For the other Tenancy modules"
     Add your page next to this one: an implementation reference in `docs/tenancy/reference/`,

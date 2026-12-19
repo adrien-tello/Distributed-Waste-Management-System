@@ -52,7 +52,8 @@ sequenceDiagram
 ## API
 
 The guard adds no endpoints. It defines the shared headers, errors and rules that every service
-spec references:
+spec references, and the libraries that services and the gateway call. The full reference, with
+examples, is on the [tenant guard API reference](tenant-guard-api.md) page. The contract itself:
 
 <swagger-ui src="../../api/common/tenant-guard.yaml"/>
 
