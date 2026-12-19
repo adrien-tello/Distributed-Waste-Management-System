@@ -1,6 +1,6 @@
 # Tenant isolation guard (Feature 17)
 
-**Service:** shared by the gateway and every service · **Owner (IMP):** Tello Kombou Adrien Nathan, `adrien-tello` · **Status:** in review, [PR #264](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/264)
+**Service:** shared by the gateway and every service · **Owner (IMP):** TELLO KOMBOU ADRIEN NATHAN, matricule ICTU20233730, GitHub `adrien-tello` · **Status:** in review, [PR #264](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/264)
 
 ## Purpose
 

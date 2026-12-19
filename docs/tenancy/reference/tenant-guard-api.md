@@ -1,6 +1,6 @@
 # Tenant guard API reference (Feature 17)
 
-**Contract:** [`docs/api/common/tenant-guard.yaml`](../../api/common/tenant-guard.yaml), version 0.2.0 · **Owner (IMP):** `adrien-tello` · **Status:** in review, [PR #264](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/264)
+**Contract:** [`docs/api/common/tenant-guard.yaml`](../../api/common/tenant-guard.yaml), version 0.2.0 · **Owner (IMP):** TELLO KOMBOU ADRIEN NATHAN, matricule ICTU20233730, GitHub `adrien-tello` · **Status:** in review, [PR #264](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/264)
 
 The tenant guard has **no endpoints of its own**. It sits in front of every other service's
 endpoints, and every service plugs it in. This page is its API: what each service must accept

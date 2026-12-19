@@ -33,6 +33,8 @@ Roles and owners are taken from the module claims in GitHub Discussions.
 
 ## Pages
 
+- [Try the tenant guard](try-the-guard.md): an interactive page that runs the real Feature 17
+  guard in your browser. Send requests as different districts, or run the whole isolation suite.
 - [Tenant isolation guard (Feature 17)](reference/tenant-isolation.md): how the guard works, the
   rules G1–G7, the errors, and how to run the isolation suite.
 - [Tenant guard API reference (Feature 17)](reference/tenant-guard-api.md): the headers, error
